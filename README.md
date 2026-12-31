@@ -12,7 +12,7 @@
 [![Built with Next.js](https://img.shields.io/badge/Built%20with-Next.js%2014-black?style=for-the-badge&logo=next.js)](https://nextjs.org)
 [![Demo Video](https://img.shields.io/badge/Demo%20Video-Watch%20on%20Loom-purple?style=for-the-badge&logo=loom)](https://www.loom.com/share/259ab536660d4301a020bb15d12ca46a)
 
-> **For reviewers:** Natural language to FHIR R4 / C-CDA 2.1 / HL7v2. Key decision: the LLM extracts clinical intent, and terminology services assign the codes, so codes aren't hallucinated. Evals: 55 human-annotated traces, 10 failure codes with frequencies, spec fixes shipped for 7 failure modes. **Status (Sep 2026):** re-annotation to measure the impact of the fixes is next.
+> **For reviewers:** Natural language to FHIR R4 / C-CDA 2.1 / HL7v2. Key decision: the LLM extracts clinical intent, and terminology services assign the codes, so codes aren't hallucinated. Evals: 55 human-annotated traces, 10 failure codes with frequencies, spec fixes shipped for 7 failure modes. **Status (Dec 2026):** using those evals to [replace GPT-4o before its API shutdown](docs/MODEL_MIGRATION.md); model decision pending.
 
 ---
 
@@ -26,6 +26,7 @@
 - [Key Product Decisions](#key-product-decisions)
 - [Architecture](#architecture)
 - [AI Evaluation & Quality](#ai-evaluation--quality)
+- [Model Migration Case Study](#model-migration-case-study)
 - [Building in Public](#building-in-public)
 - [Demo Video](#demo-video)
 - [What I Learned](#what-i-learned)
@@ -217,13 +218,27 @@ Quality controls operate at two layers:
 | ✅ 4 | Failure taxonomy, round 1 — axial coding | [14 failure modes, each classified as spec vs. generalization →](docs/ERROR_ANALYSIS.md) |
 | ✅ 5 | Scale annotation to 55 traces; rebuild taxonomy | [10 stable failure codes with frequency data →](docs/FAILURE_TAXONOMY.md) |
 | ✅ 6 | Implement spec fixes based on taxonomy | Prompt engineering (7 failure modes); deterministic plausibility validator (range errors) |
-| 7 | Re-annotate with updated prompt; measure improvement | Validate which failures were truly spec vs. generalization |
+| 7 | Re-annotate with updated prompt, comparing GPT-4o and its replacement candidates | Separate the effect of the prompt fixes from the effect of the model; [in progress →](docs/MODEL_MIGRATION.md) |
 | 8 | Build binary evaluators for residual generalization failures | Scoped LLM judges for failures that persist after spec fixes |
 | 9 | Validate judges against human labels | True positive / true negative rates per evaluator |
 
 With the eval framework in place, I can also bring in early beta testers and capture their real-world prompts as test cases — moving beyond curated scenarios to the messy inputs the tool will actually see.
 
 **Eval framework spec:** [docs/EVAL_FRAMEWORK.md](docs/EVAL_FRAMEWORK.md)
+
+---
+
+## Model Migration Case Study
+
+OpenAI is shutting down GPT-4o in the API on January 14, 2027. Instead of only changing the model name, I'm using the failure taxonomy above to compare replacements. **The comparison is in progress, and I haven't chosen a model yet.**
+
+Early lessons:
+
+- **The judge needs migrating too.** On the same 12 traces, the new judge scored about 15 points higher than the old one.
+- **The recommended replacement wasn't drop-in.** GPT-6 Luna needed an API change, then produced a valid persona in 9 of 12 test cases. GPT-4o passed all 12.
+- **An old baseline is not a control.** I ran GPT-4o on the same prompt and test cases as its replacements while it was still available.
+
+**Read the case study, including a reusable migration checklist:** [docs/MODEL_MIGRATION.md](docs/MODEL_MIGRATION.md)
 
 ---
 
@@ -239,8 +254,11 @@ I'm sharing the evaluation and quality improvement process openly as I work thro
 
 - **Spec fixes implemented** — 7 of the 10 failure modes were specification failures addressable by prompt engineering: expanded condition→lab mapping table (8 new conditions including ED baseline, STI panels, liver disease); diagnosis accuracy rules (specificity modifiers, anti-premature-diagnosis, terminology substitutions); condition→procedure table; controlled substance medication guidance; classification rules (urinalysis ≠ procedure; PHQ-9 ≠ procedure). Deterministic plausibility validator extended to cover CBC components, iron studies, and B12 — the most frequently flagged `range_error` sub-patterns.
 
+- **[Model migration case study](docs/MODEL_MIGRATION.md)** (in progress) — How I'm using the taxonomy to replace a deprecated model, including early results and a checklist for your own migration.
+
 **Coming next:**
 
+- **Model decision** — Annotate the candidate traces, publish the per-category scorecard, and explain the choice.
 - **Re-annotation cycle** — Generate new traces with the updated prompt, annotate against the same 10 failure codes, measure whether spec fix failure rates dropped. This closes the loop and reveals which remaining failures are true generalization failures requiring automated evaluators.
 - **Binary evaluator development** — Scoped LLM judges for the residual generalization failures, validated against human-labeled ground truth.
 
@@ -270,6 +288,7 @@ I'm sharing the evaluation and quality improvement process openly as I work thro
 - Automated format/code validation is the easy part. Clinical coherence judgment is the hard part
 - Manual error analysis on real traces builds intuition that no amount of prompt engineering replaces
 - The right eval criteria come from observed failures, not from guessing what might go wrong
+- When a model is deprecated, save its outputs on your current prompt first. After shutdown, you can't recreate the comparison
 
 ---
 
@@ -279,6 +298,7 @@ I'm sharing the evaluation and quality improvement process openly as I work thro
 - **Product Plan:** [Detailed decisions and roadmap](docs/PRODUCT_PLAN.md)
 - **Original PRD:** [MVP requirements document](docs/PRD.md)
 - **Eval Framework:** [AI evaluation design and roadmap](docs/EVAL_FRAMEWORK.md)
+- **Model Migration:** [Replacing a deprecated model with evals (in progress)](docs/MODEL_MIGRATION.md)
 - **Failure Taxonomy (round 2):** [Failure taxonomy, round 2: 55 traces, 10 failure codes with frequencies](docs/FAILURE_TAXONOMY.md)
 - **Error Analysis (round 1):** [Eval cycle 1: failure taxonomy and spec vs. generalization classification](docs/ERROR_ANALYSIS.md)
 
