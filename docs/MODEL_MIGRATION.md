@@ -1,6 +1,6 @@
 # Model Migration: Replacing a Deprecated Model with Evals
 
-**Status (December 30, 2026): in progress.** Traces for GPT-4o and all three candidates are generated. Human annotation, the per-category scorecard, and the final model decision are pending.
+**Status (December 31, 2026): in progress.** Traces for GPT-4o and all three candidates are generated. Human annotation, the per-category scorecard, and the final model decision are pending.
 
 In October 2026, OpenAI announced that `gpt-4o` and `gpt-4o-mini` would shut down in the API on January 14, 2027. Tabula Health used both: `gpt-4o` to generate patient personas, and `gpt-4o-mini` as the LLM judge that scores their clinical coherence.
 
@@ -9,7 +9,7 @@ The quick fix is to change the model name to the vendor's recommended replacemen
 ## What I've learned so far
 
 - **The judge needs migrating too.** On the same 12 traces, the new judge scored about 15 points higher than the old one. Swapping it without checking would have looked like a quality improvement.
-- **The recommended replacement was not drop-in.** `gpt-6-luna` rejected the existing API call, and once that was fixed, it failed to produce a valid persona in 3 of 12 test cases. GPT-4o passed all 12.
+- **A model failure can be an integration failure.** `gpt-6-luna` first failed 3 of 12 test cases because my tool schema was missing a field. With the field defined, it passed all 12.
 - **An old baseline is not a control.** To isolate the effect of changing the model, the old model has to run on the same prompt and test cases as its replacements.
 
 ---
@@ -55,7 +55,13 @@ Two candidates rejected the request format that worked for GPT-4o:
 | `gpt-6-luna` | Forced tool calls through Chat Completions were rejected | Set `reasoning_effort: "none"`, which older models reject |
 | `claude-sonnet-5` | The `temperature` parameter was rejected | Omit it for this model |
 
-These fixes also affect the comparison. Luna was tested with reasoning turned off, and Sonnet 5 ran at its default temperature while the other models used 0.2. The results describe each model **in this integration**, not its best possible performance.
+**The third problem looked like poor model reliability.** In the first run, both Luna models failed the same 3 of 12 cases, while GPT-4o passed them all. The validation errors pointed to my integration: the prompt asked for social factors, but the tool schema never defined that field. Luna guessed a list where the app expected an object.
+
+After I defined the field, both Luna models passed all three cases. GPT-4o improved too. It had been returning nothing for a patient with housing insecurity and past IV drug use, and it now records both. The old model had been hiding the gap, not handling it.
+
+I then regenerated the traces for all four models, so they share the same schema.
+
+The API changes also affect the comparison. Luna was tested with reasoning turned off, and Sonnet 5 ran at its default temperature while the other models used 0.2. The results describe each model **in this integration**, not its best possible performance.
 
 ---
 
@@ -63,17 +69,13 @@ These fixes also affect the comparison. Luna was tested with reasoning turned of
 
 | | `gpt-4o` (control) | `gpt-6-luna` | `gpt-6-luna-healthcare` | `claude-sonnet-5` |
 |---|---|---|---|---|
-| Personas accepted by the app | 12/12 | 9/12 | 9/12 | 12/12* |
-| Average time to a coded persona, 9 shared cases | 6.6s | 8.5s | 7.2s | 17.1s |
+| Personas accepted by the app | 12/12 | 12/12 | 12/12 | 12/12 |
+| Average time to a coded persona | 6.6s | 7.8s | 7.6s | 17.2s |
 | Clinical quality, human-annotated | Pending | Pending | Pending | Pending |
 
-Times include the model call and terminology lookup. Each case was run once per model, and the runs happened at different times, so treat small differences as noise.
+Every model ran the same 12 cases, prompt, and tool schema. Times include the model call and terminology lookup. Each case was run once per model, so treat small differences as noise.
 
-\* One Sonnet 5 persona contained a malformed field that the schema was too loose to catch. It broke clinical scoring later in the pipeline. I have since tightened the schema and regenerated that trace. Under the stricter schema, the original would have been rejected. GPT-4o was tested against the stricter schema and still passed every case.
-
-Both Luna models failed the same three cases: an elderly patient with dementia and a hip fracture, a healthy 4-year-old's well-child visit, and a patient with several complex conditions. Each response failed schema validation. I haven't yet found out why.
-
-The control changes how these results read. Luna's three failures are a reliability regression from GPT-4o, not just a hard test set. Among the replacements, reliability and speed point in different directions: Sonnet 5 completed more cases, while Luna took about half as long. I haven't compared cost yet.
+All four models produced a valid persona every time, so reliability doesn't separate them in this sample. In separate checks before this run, 2 of 16 Sonnet 5 requests ended in a connection error. I don't know the cause, so I'll keep watching for it. Speed does differ: Sonnet 5 took more than twice as long as the others. I haven't compared cost yet.
 
 ---
 
@@ -85,7 +87,7 @@ The existing failure codes came from GPT-4o. If I only checked for those, I coul
 2. Record a pass or fail verdict.
 3. Assign existing codes where they fit, and mark anything else as a new failure.
 
-The [AI Evals FAQ](https://hamel.dev/blog/posts/evals-faq/) recommends re-running error analysis after a model switch. This is a lighter version: 42 traces, with at most 12 per model. That is enough to surface large differences and new kinds of failure, but not to measure precise failure rates.
+The [AI Evals FAQ](https://hamel.dev/blog/posts/evals-faq/) recommends re-running error analysis after a model switch. This is a lighter version: 48 traces, 12 per model. That is enough to surface large differences and new kinds of failure, but not to measure precise failure rates.
 
 ---
 
@@ -104,12 +106,12 @@ The [AI Evals FAQ](https://hamel.dev/blog/posts/evals-faq/) recommends re-runnin
 | Remaining step | Status |
 |----------------|--------|
 | Run GPT-4o on the same 12 cases with the current prompt | Done |
-| Annotate all 42 traces, including any new failure types | Not started |
-| Investigate Luna's three schema failures | Not started |
-| Build the per-category scorecard, including generation failures | Script needs the GPT-4o control added |
+| Annotate all 48 traces, including any new failure types | Not started |
+| Investigate Luna's three schema failures | Done |
+| Build the per-category scorecard, including generation failures | Script ready |
 | Choose the generator and judge, then switch production | Pending |
 
-The fallback is still `gpt-6-luna`, but its three failed cases complicate that choice. A fallback also has to meet a minimum reliability bar, which I should have defined at the start.
+The fallback is still `gpt-6-luna`. It now passes all 12 cases, but its clinical quality hasn't been reviewed yet.
 
 I'll update this document with the scorecard, the decision, and the reasoning behind it.
 
@@ -132,12 +134,12 @@ I'll update this document with the scorecard, the decision, and the reasoning be
 
 4. Compare the old and new judges on the same human-reviewed examples.
 5. Put model selection behind configuration, and record the model with every trace.
-6. Test the real request format against each candidate. Expect parameter differences.
+6. Test the real request format against each candidate. Expect parameter differences, and check that the schema defines every field the prompt asks for.
 
 **When comparing**
 
 7. Use the same prompt and test cases for every model, including the old one.
-8. Report generation failures, quality by failure category, speed, and cost separately.
+8. Read the error behind each failed generation before blaming the model. Then report failures, quality by failure category, speed, and cost separately.
 9. Read the outputs, and look for new kinds of failure as well as known ones. With a small sample, use the numbers to decide where to look.
 
 **After deciding**

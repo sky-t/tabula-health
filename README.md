@@ -235,7 +235,7 @@ OpenAI is shutting down GPT-4o in the API on January 14, 2027. Instead of only c
 Early lessons:
 
 - **The judge needs migrating too.** On the same 12 traces, the new judge scored about 15 points higher than the old one.
-- **The recommended replacement wasn't drop-in.** GPT-6 Luna needed an API change, then produced a valid persona in 9 of 12 test cases. GPT-4o passed all 12.
+- **A model failure can be an integration failure.** GPT-6 Luna first failed 3 of 12 test cases because my tool schema was missing a field. With the field defined, it passed all 12.
 - **An old baseline is not a control.** I ran GPT-4o on the same prompt and test cases as its replacements while it was still available.
 
 **Read the case study, including a reusable migration checklist:** [docs/MODEL_MIGRATION.md](docs/MODEL_MIGRATION.md)
