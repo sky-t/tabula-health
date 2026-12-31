@@ -18,7 +18,7 @@ The quick fix is to change the model name to the vendor's recommended replacemen
 
 | Decision | Choice | Why |
 |----------|--------|-----|
-| **What to measure** | The 10 failure codes in the [existing taxonomy](FAILURE_TAXONOMY.md) | They came from reviewing real output, so they describe how this product actually fails |
+| **What to measure** | The 10 failure codes in the [existing taxonomy](FAILURE_TAXONOMY.md) | They came from reviewing real output, so they describe how this product actually fails. New models can fail in new ways, so the review also leaves room for new codes |
 | **How to decide** | Per failure category, not one average score | An average can hide a serious regression, such as more diagnosis errors offset by better patient names |
 | **Generator candidates** | `gpt-6-luna`, `gpt-6-luna-healthcare`, `claude-sonnet-5` | The vendor's recommended replacement, its healthcare variant, and a model from another provider |
 | **Judge candidate** | `gemini-3.5-flash-lite` | It shares no model family with the generator candidates, which reduces the risk of a judge favoring its own family |
@@ -42,7 +42,7 @@ I ran the old and new judges on the same 12 human-annotated traces:
 
 The new judge is more lenient overall, but not simply worse. In one trace, a patient with a severe allergic reaction had been given only diphenhydramine. The human reviewer noted the missing EpiPen. The new judge flagged the missing epinephrine and scored the trace 70. The old judge missed it and scored the trace 89.
 
-**What this means:** scores from the two judges can't be compared with each other, and neither should pick the winner. Human annotation is the primary signal for this decision. This was a spot check: the existing annotations are mostly free-text notes, so I haven't calculated true positive and true negative rates.
+**What this means:** scores from the two judges can't be compared with each other, and neither should pick the winner. The decision will rest on human pass/fail verdicts and failure codes, not the judge's 0–100 score, which is a weighted average of five ratings and hides what went wrong. This was a spot check: the existing annotations are mostly free-text notes, so I haven't calculated true positive and true negative rates.
 
 ---
 
@@ -77,6 +77,18 @@ The control changes how these results read. Luna's three failures are a reliabil
 
 ---
 
+## Step 4: Annotate the traces
+
+The existing failure codes came from GPT-4o. If I only checked for those, I could miss problems that are specific to a new model. For each trace, I'll:
+
+1. Write a free-text note about what is wrong, before looking at the list of codes.
+2. Record a pass or fail verdict.
+3. Assign existing codes where they fit, and mark anything else as a new failure.
+
+The [AI Evals FAQ](https://hamel.dev/blog/posts/evals-faq/) recommends re-running error analysis after a model switch. This is a lighter version: 42 traces, with at most 12 per model. That is enough to surface large differences and new kinds of failure, but not to measure precise failure rates.
+
+---
+
 ## What I'd do differently
 
 **Run the outgoing model as a control from the start.** My existing GPT-4o baseline used an earlier prompt and different test cases. It gave me the failure categories, but it couldn't show whether a change came from the model or the prompt. Running GPT-4o on the same 12 cases with the current prompt makes that comparison possible, and it has to happen before the old model shuts down.
@@ -92,7 +104,7 @@ The control changes how these results read. Luna's three failures are a reliabil
 | Remaining step | Status |
 |----------------|--------|
 | Run GPT-4o on the same 12 cases with the current prompt | Done |
-| Annotate all traces using the 10 failure codes | Not started |
+| Annotate all 42 traces, including any new failure types | Not started |
 | Investigate Luna's three schema failures | Not started |
 | Build the per-category scorecard, including generation failures | Script needs the GPT-4o control added |
 | Choose the generator and judge, then switch production | Pending |
@@ -100,6 +112,12 @@ The control changes how these results read. Luna's three failures are a reliabil
 The fallback is still `gpt-6-luna`, but its three failed cases complicate that choice. A fallback also has to meet a minimum reliability bar, which I should have defined at the start.
 
 I'll update this document with the scorecard, the decision, and the reasoning behind it.
+
+### After the migration
+
+- **Use code for objective failures.** Rules can catch repeated patient names and out-of-range lab values, which leaves human review for clinical judgment.
+- **Replace the broad judge with narrow ones.** Each will answer one pass/fail question, starting with incomplete lab panels and diagnosis errors.
+- **Validate each judge against human labels.** The FAQ suggests 100 to 200 labeled examples per failure type. My 12-trace check shows that the two judges differ, not that either one is accurate.
 
 ---
 
@@ -120,7 +138,7 @@ I'll update this document with the scorecard, the decision, and the reasoning be
 
 7. Use the same prompt and test cases for every model, including the old one.
 8. Report generation failures, quality by failure category, speed, and cost separately.
-9. Read the outputs. With a small sample, use the numbers to decide where to look.
+9. Read the outputs, and look for new kinds of failure as well as known ones. With a small sample, use the numbers to decide where to look.
 
 **After deciding**
 
